@@ -18,7 +18,9 @@ sf_chain_change() (
     sf_read_uri "$work/link.txt" || return
     sf_uri_parse "$work/link.txt" "$work/profile.json" || return
     profile=$work/profile.json
-    if jq -e --slurpfile p "$profile" '.identities.direct.id==$p[0].id or .identities.relay.id==$p[0].id or (.node.address==$p[0].address and .node.port==$p[0].port)' "$SF_EDIT_STATE" >/dev/null; then sf_fail '不能把本机链接设置为自己的出口。'; return 2; fi
+    if sf_jq -e --slurpfile p "$profile" 'include "model";
+        any(([.identities.direct]+relay_identities)[]; (.id|ascii_downcase)==($p[0].id|ascii_downcase)) or
+        (.node.address==$p[0].address and .node.port==$p[0].port)' "$SF_EDIT_STATE" >/dev/null; then sf_fail '不能把本机链接设置为自己的出口。'; return 2; fi
     binary=$(sf_current_core) || return
     name=$(sf_import_name "$profile") || return
     sf_msg "候选名称：$name"

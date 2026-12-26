@@ -58,7 +58,7 @@ sf_build_initial_state() {
     [[ -n $name ]] || name="node-${node_uuid:0:8}"
     printf '%s\0' "$node_uuid" "$name" "$address" "$port" "$direct_uuid" "$relay_uuid" "$domain" "$(sf_random)" "/$(sf_random)" "$core" "$version" "$channel" |
       jq -Rs --slurpfile enc "$work/encryption.json" --slurpfile keys "$work/reality-keys.json" --arg track "$track" --argjson source "$(sf_source_info)" '
-        split("\u0000") as $a | {schemaVersion:2,
+        split("\u0000") as $a | {schemaVersion:2,privateGuard:true,
         node:{id:$a[0],name:$a[1],address:$a[2],port:($a[3]|tonumber)},
         identities:{direct:{id:$a[4],email:"sf-xray-hop-direct"},relay:{id:$a[5],email:"sf-xray-hop-relay"}},
         encryption:$enc[0], reality:($keys[0]+{target:($a[6]+":443"),serverName:$a[6],shortId:$a[7]}),

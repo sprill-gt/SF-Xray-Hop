@@ -17,7 +17,13 @@ sf_bbr_status() {
             sf_msg '警告：运行值与受管理 BBR + fq 目标不一致，请检查其他 sysctl 配置或外部修改。'
         fi
         sf_msg '重启持久化尚未验证；其他 sysctl 文件可能覆盖本项目配置，status 不会执行 sysctl --system。'
-    else sf_msg 'BBR：未由本项目接管；默认不开启。'; fi
+    elif [[ $cc == bbr ]]; then
+        sf_msg 'BBR 已启用，由系统或其他工具管理。'
+    elif [[ $cc == 未知 ]]; then
+        sf_msg '无法读取系统 BBR 状态。'
+    else
+        sf_msg '系统当前未使用 BBR。'
+    fi
 }
 sf_bbr_restore() {
     local record cc qdisc file expected current temp

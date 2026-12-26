@@ -144,7 +144,9 @@ sf_probe_state() (
     fi
     for which in direct relay; do
         sf_msg "正在测试$(if [[ $which == direct ]]; then printf '本机直连'; else printf '中转线路'; fi)的握手、HTTPS 和出口……"
-        sf_profile "$state" "$which" | jq --arg host "$address" --argjson port "$port" '.address=$host|.port=$port' > "$work/$which.json" || return
+        local client_port=$port
+        if [[ $which == direct ]]; then client_port=$(jq -r --argjson port "$port" '.directListener.port // $port' "$state") || return; fi
+        sf_profile "$state" "$which" | jq --arg host "$address" --argjson port "$client_port" '.address=$host|.port=$port' > "$work/$which.json" || return
         sf_probe_profile "$binary" "$work/$which.json" "$work/$which" "$work/$which-result.json" "$endpoint" || return
         if [[ $which == direct && -z $expected ]]; then expected=$work/direct-result.json; endpoint=$(jq -r .exit.endpoint "$expected"); fi
     done
@@ -159,8 +161,15 @@ sf_probe_candidate() (
     trap 'sf_stop_probe "$pid" "$unit"' EXIT
     trap 'exit 130' INT TERM HUP
     port=$(sf_local_port) || return
+    if jq -e '.directListener!=null' "$state" >/dev/null; then
+        local direct_port
+        direct_port=$(sf_local_port) || return
+        while [[ $direct_port == "$port" ]]; do direct_port=$(sf_local_port) || return; done
+        jq --argjson port "$direct_port" '.directListener.port=$port' "$state" > "$work/probe-state.json" || return
+        state=$work/probe-state.json
+    fi
     sf_render "$state" "$work/original.json" || return
-    jq --argjson port "$port" '.inbounds[0].listen="127.0.0.1"|.inbounds[0].port=$port' "$work/original.json" > "$work/server.json" || return
+    jq --argjson port "$port" '.inbounds[].listen="127.0.0.1"|.inbounds[0].port=$port' "$work/original.json" > "$work/server.json" || return
     sf_core_test "$server_binary" "$work/server.json" "$work/server-test.log" || return
     sf_probe_start "$server_binary" "$work/server.json" "$work/server.log" 480 || return
     pid=$SF_PROBE_PID; unit=$SF_PROBE_UNIT

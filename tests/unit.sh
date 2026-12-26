@@ -37,8 +37,42 @@ sf_core_test "$binary" "$work/server.json" "$work/server-test.log"
 pass 'core validates one-inbound dual-user baseline'
 jq -e '.inbounds|length==1' "$work/server.json" >/dev/null
 jq -e '.inbounds[0].settings.clients|length==2 and .[0].id!=.[1].id' "$work/server.json" >/dev/null
-jq -e '.routing.rules[0].outboundTag=="direct-freedom" and .routing.rules[1].outboundTag=="direct-freedom" and .outbounds[0].protocol=="blackhole"' "$work/server.json" >/dev/null
+jq -e '.routing.rules[1].outboundTag=="direct-freedom" and .routing.rules[2].outboundTag=="direct-freedom" and .outbounds[0].protocol=="blackhole"' "$work/server.json" >/dev/null
 pass 'two identities and explicit default-deny routing'
+jq -e '.routing.rules[0].outboundTag=="reject" and
+  (.routing.rules[0].ip|index("169.254.0.0/16")!=null and index("fc00::/7")!=null) and
+  .outbounds[1].settings.finalRules==[{action:"block",ip:.routing.rules[0].ip}]' "$work/server.json" >/dev/null
+jq 'del(.privateGuard)' "$work/state.json" > "$work/pre-guard.json"
+sf_render "$work/pre-guard.json" "$work/pre-guard-server.json"
+jq -e '(.routing.rules|length)==3 and .outbounds[1].settings==null' "$work/pre-guard-server.json" >/dev/null
+pass 'explicit private guard covers routing and final IPs while preserving legacy generations'
+jq --arg a "$("$binary" uuid)" --arg b "$("$binary" uuid)" '
+  .extraRelays=[{id:$a,email:"sf-xray-hop-relay-a_1"},{id:$b,email:"sf-xray-hop-relay-B"}]' \
+  "$work/state.json" > "$work/multi.json"
+sf_validate_state "$work/multi.json"
+sf_render "$work/multi.json" "$work/multi-server.json"
+sf_core_test "$binary" "$work/multi-server.json" "$work/multi.log"
+jq -e --slurpfile s "$work/multi.json" '
+  (.inbounds[0].settings.clients|map(.id))==([$s[0].identities.direct.id,$s[0].identities.relay.id]+($s[0].extraRelays|map(.id))) and
+  .routing.rules[2].user==[.inbounds[0].settings.clients[1:][]|.email] and
+  .routing.rules[-1].outboundTag=="reject"' "$work/multi-server.json" >/dev/null
+for which in direct relay; do
+    diff <(sf_profile "$work/state.json" "$which") <(sf_profile "$work/multi.json" "$which")
+done
+jq '.schemaVersion=3 | .directListener={port:8443,serverName:"www.example.com"}' "$work/multi.json" > "$work/split.json"
+sf_validate_state "$work/split.json"
+sf_render "$work/split.json" "$work/split-server.json"
+sf_core_test "$binary" "$work/split-server.json" "$work/split.log"
+jq -e '(.inbounds[1].settings.clients|map(.email))==["sf-xray-hop-direct"] and
+  (.inbounds[0].settings.clients|map(.email))==.routing.rules[2].user and
+  (.routing.rules[2].user|length)==3' "$work/split-server.json" >/dev/null
+for invalid in '.extraRelays=false' '.extraRelays[0].id="bad"' '.extraRelays[0].id=.identities.direct.id' \
+    '.extraRelays[0].id=(.identities.relay.id|ascii_upcase)' '.extraRelays[1].email="sf-xray-hop-relay-A_1"' \
+    '.extraRelays[0].email="sf-xray-hop-direct"' '.extraRelays[0].flow="unexpected"'; do
+    jq "$invalid" "$work/multi.json" > "$work/invalid-relays.json"
+    reject sf_validate_state "$work/invalid-relays.json"
+done
+pass 'multiple relay UUIDs preserve exports, split listeners and reject ambiguous identities'
 sf_profile "$work/state.json" relay > "$work/profile.json"
 sf_uri_encode "$work/profile.json" > "$work/uri.txt"
 sf_uri_parse "$work/uri.txt" "$work/parsed.json"
@@ -94,7 +128,7 @@ diff <(jq -S . "$work/state.json") <(jq -S . "$work/state0-again.json")
 pass 'RTT switch preserves credentials and restores generator ticket setting'
 jq --slurpfile hop "$work/v6.json" '.nextHop=$hop[0]|.presentation.role="entry"|.presentation.downstreamName="测试出口"' "$work/state.json" > "$work/chained-state.json"
 sf_render "$work/chained-state.json" "$work/chained-server.json"
-jq -e '.routing.rules[0].outboundTag=="direct-freedom" and .routing.rules[1].outboundTag=="sf-xray-hop-next-hop"' "$work/chained-server.json" >/dev/null
+jq -e '.routing.rules[1].outboundTag=="direct-freedom" and .routing.rules[2].outboundTag=="sf-xray-hop-next-hop"' "$work/chained-server.json" >/dev/null
 sf_profile "$work/chained-state.json" relay > "$work/chained-profile.json"
 diff <(jq -S 'del(.remark)' "$work/profile.json") <(jq -S 'del(.remark)' "$work/chained-profile.json")
 pass 'next-hop change preserves connection fields while remark explains chain'

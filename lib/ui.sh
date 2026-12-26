@@ -71,7 +71,7 @@ sf_setup() {
     fi
     local state
     sf_msg 'SF-Xray-Hop 一键安装'
-    sf_msg '默认：单机直连 / TCP 443 / 0-RTT / archive.archlinux.org / Xray 正式版与 Pre 中的最新版本。'
+    sf_msg '默认：单机直连 / TCP 443 / 0-RTT / console.hetzner.com / Xray 正式版与 Pre 中的最新版本。'
     sf_install || return
     sf_tty || return 0
     state=$(sf_state) || return
@@ -247,11 +247,16 @@ sf_share_menu() {
         exit) options+=('2. 出口对接链接' '3. 直连客户端 JSON') ;;
         *) options+=('2. 直连客户端 JSON') ;;
     esac
+    options+=('7. 直连二维码')
+    case "$role" in entry) options+=('8. 链式二维码') ;; exit) options+=('8. 出口对接二维码') ;; esac
     sf_ask_choice '分享链接' "${options[@]}" '0. 返回' || return
     case "$SF_REPLY" in
         1) sf_view direct ;;
         2) case "$role" in entry) sf_view relay ;; exit) sf_view handoff ;; *) sf_view json direct ;; esac ;;
-        3) sf_view json direct ;; 4) sf_view json relay ;; 0) return 0 ;;
+        3) sf_view json direct ;; 4) sf_view json relay ;;
+        7) sf_view qr direct ;;
+        8) if [[ $role == entry ]]; then sf_view qr relay; else sf_view qr handoff; fi ;;
+        0) return 0 ;;
     esac
 }
 sf_bbr_menu() {
@@ -312,11 +317,12 @@ SF-Xray-Hop / sfxh — 一键直连、按需链式
   无参数                        中文数字菜单
   version                       查看当前脚本版本，无需 sudo／联网
   --version                     仅输出脚本版本号，供自动化读取
-  install [选项]                默认443 / 0-RTT / archive.archlinux.org / 最新核心
+  install [选项]                默认443 / 0-RTT / console.hetzner.com / 最新核心
                                 --address 地址 --port 端口 --rtt 0|1 --target 域名|auto
                                 --bbr on|off --name 名称 --core-track latest|stable --channel auto|pre|stable --version 核心版本
   guide                         两端链式连接引导
   view [direct|relay|handoff]    默认直连；relay 仅入口，handoff 仅出口
+  view qr [direct|relay|handoff]  终端显示二维码，重定向输出 PNG
   view json [direct|relay]       客户端 JSON，默认 direct，HTTP 10809 / SOCKS5 10808
   node name 名称                修改本机显示名
   node downstream-name 名称     修改本地下游别名
@@ -359,7 +365,7 @@ sf_main() {
         return $?
     fi
     sf_root || return
-    case "$command" in menu|guide|status|doctor|logs) [[ $# == 0 ]] || return 2 ;; fingerprint) [[ $# == 1 ]] || return 2 ;; view) [[ $# -le 2 && ($# -le 1 || $1 == json) ]] || return 2 ;; esac
+    case "$command" in menu|guide|status|doctor|logs) [[ $# == 0 ]] || return 2 ;; fingerprint) [[ $# == 1 ]] || return 2 ;; view) [[ $# -le 2 && ($# -le 1 || $1 == json || $1 == qr) ]] || return 2 ;; esac
     if [[ $command != install && $command != menu && $command != guide ]]; then command -v jq >/dev/null || { sf_fail '缺少 jq；请先安装本机。'; return 2; }; fi
     case "$command" in
         menu) sf_menu ;; install) sf_install "$@" ;; guide) sf_guide ;; view) sf_view "$@" ;; status) sf_status ;; doctor) sf_doctor ;;

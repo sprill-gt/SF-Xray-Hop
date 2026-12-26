@@ -29,6 +29,7 @@ sfxh install [--address 地址] [--port 443] [--rtt 0|1]
              [--channel pre|stable] [--version 核心版本]
 sfxh guide
 sfxh view [direct|relay|handoff]
+sfxh view qr [direct|relay|handoff]
 sfxh view json [direct|relay]
 sfxh node name 名称
 sfxh node downstream-name 名称
@@ -57,11 +58,14 @@ sfxh logs
 sfxh uninstall [--yes] [--keep-data]
 ```
 
-安装默认443、0-RTT、Chrome、XHTTP auto、archive.archlinux.org、最新（含 Pre）；名称为内部稳定 ID 派生的 `node-短ID`。只在端口冲突、地址未知或验证失败等异常时提问。重复安装不重设现有频道。顶层 `--version` 显示脚本版本，install/core 的 `--version` 指核心；安装器 `--script-version` 指项目发行版，两者独立。
+安装默认443、0-RTT、Chrome、XHTTP auto、console.hetzner.com、最新（含 Pre）；名称为内部稳定 ID 派生的 `node-短ID`。显式选择 auto 按 Hetzner、Stripe、Box 的顺序验证。其余只在端口冲突、地址未知或验证失败等异常时提问。重复安装不重设现有频道。顶层 `--version` 显示脚本版本，install/core 的 `--version` 指核心；安装器 `--script-version` 指项目发行版，两者独立。
 
 主菜单6的核心子菜单1和 `core update` 按保存的 track 选择版本；旧状态和新装默认 latest（正式版与 Pre 按数字比较），子菜单5可切换 stable。`core check` 按同一设置查看并提供最新正式版对照，不切换核心。子菜单2或 `core select 版本号` 固定版本，后续更新解除固定并按 track 选择。这里的自动拉取只发生于安装／更新命令，没有后台定时换核。
 
 安装、在线选择和本地历史恢复的最低核心均为 **26.9.9**，低于下限时 `--yes` 也不能放行。在线选择不要求本地曾安装过该版本，但官方必须存在对应 Release，且通过摘要、能力、安全及连接检查；未知版本或不兼容版本不会切换。核心子菜单3恢复上一可用核心；核心子菜单4选择本地已验证历史；显式选择正式版继续使用 `core update --channel stable`。`core rollback --offline` 仅接受本地历史选择或完整归档 ID。
+
+
+菜单 3 可显示直连、链式或出口对接二维码。在交互终端运行 `sfxh view qr relay` 可扫码导入；保存 PNG 可运行 `sudo sh -c 'umask 077; sfxh view qr relay > /root/relay.png'`。二维码包含完整 VLESS 分享链接，增强方案的长链接适合保存 PNG 后扫码。旧安装缺少编码器时运行 `sudo apt-get install qrencode`。
 
 `view` 和 `view json` 默认 Direct。`relay` 只面向入口设备，`handoff` 只在明确设为出口后提供。JSON 的本地 HTTP 端口为127.0.0.1:10809，不含服务端私钥。提示写 stderr，导出写 stdout。名字是备注而非凭据；修改后旧客户端的备注不会自动同步。
 

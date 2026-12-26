@@ -81,6 +81,20 @@ sf_read_uri() {
 sf_view() (
     sf_root || return
     local state mode=${1:-direct} which=${2:-direct} temp role
+    if [[ $mode == qr ]]; then
+        case "$which" in direct|relay|handoff) ;; *) sf_usage_error '二维码类型允许 direct、relay 或 handoff。'; return 2 ;; esac
+        local uri format=PNG
+        uri=$(sf_view "$which") || return
+        command -v qrencode >/dev/null || { sf_fail '缺少二维码工具，请运行 apt-get install qrencode。'; return 1; }
+        if [[ -t 1 ]]; then
+            format=ANSIUTF8
+            sf_msg '终端折行时请缩小字号，或重定向输出保存为 PNG。'
+        fi
+        printf '%s' "$uri" | qrencode -8 -l L -m 4 -s 8 -t "$format" -o - || {
+            sf_fail '二维码生成失败；超长节点名可缩短后重试，或使用分享链接。'; return 1;
+        }
+        return 0
+    fi
     state=$(sf_state) || return
     role=$(sf_role "$state") || return
     if [[ $mode == relay || $mode == chain || ($mode == json && $which == relay) ]]; then

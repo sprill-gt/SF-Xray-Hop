@@ -44,7 +44,7 @@ for command in ("install", "guide", "view", "status", "doctor", "test", "chain",
         failures.append(f"undocumented command: {command}")
 for file in source_files:
     value = file.read_text(encoding="utf-8")
-    # Real generated ML-KEM material and populated share links must stay in .cache.
+    # Live node credentials and populated share links belong outside the checkout.
     if re.search(r"[A-Za-z0-9_-]{1000,}", value) or re.search(r"vless://[0-9a-fA-F-]{36}@", value):
         failures.append(f"possible credential: {file.relative_to(ROOT)}")
 if failures:

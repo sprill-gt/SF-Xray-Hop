@@ -1,4 +1,4 @@
-"""Create an LF-only source distribution from an explicit allowlist; never .cache."""
+"""Create an LF-only source distribution from Git-visible allowlisted source files."""
 import gzip
 import hashlib
 from pathlib import Path
@@ -7,12 +7,14 @@ import tarfile
 import argparse
 import json
 import subprocess
+import sys
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--release-commit', help='Generate manifest.json only from this clean HEAD commit')
 args = parser.parse_args()
 
 ROOT = Path(__file__).resolve().parents[1]
+subprocess.run([sys.executable, str(ROOT / 'tests/privacy.py')], cwd=ROOT, check=True)
 if args.release_commit:
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     dirty = subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()
@@ -21,6 +23,14 @@ if args.release_commit:
 FILES = [ROOT / n for n in ("README.md", "sf-xray-hop", "sfxh", "install.sh", ".gitattributes", ".editorconfig", "LICENSE", "SECURITY.md", "CHANGELOG.md")]
 for directory in ("lib", "templates", "data", "systemd", "docs", "tests", "tools"):
     FILES.extend(p for p in (ROOT / directory).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+# Never package ignored exports merely because they were placed under docs/tests.
+visible = set(filter(None, subprocess.check_output(
+    ['git', '-c', f'safe.directory={ROOT}', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    cwd=ROOT).decode('utf-8').split('\0')))
+FILES = [path for path in FILES if path.relative_to(ROOT).as_posix() in visible]
+for path in FILES:
+    if path.is_symlink() or not path.resolve().is_relative_to(ROOT):
+        raise ValueError(f'Source links outside the checkout are not allowed: {path.relative_to(ROOT)}')
 version = re.search(r"^SFXH_VERSION=([0-9.]+)$", (ROOT / "lib/common.sh").read_text(encoding="utf-8"), re.M)[1]
 out = ROOT / "artifacts" / f"SF-Xray-Hop-{version}.tar.gz"
 out.parent.mkdir(exist_ok=True)

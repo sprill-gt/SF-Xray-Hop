@@ -29,11 +29,11 @@ sf_core_download() {
     printf '%s-0123456789abcdef\n' "$(jq -r .tag_name "$1")"
 }
 sf_core_path() { printf '%s\n' "$SFXH_TEST_CORE"; }
-sf_target_select() { [[ $2 == archive.archlinux.org ]]; printf '%s\n' "$2"; }
+sf_target_select() { [[ $2 == console.hetzner.com ]]; printf '%s\n' "$2"; }
 sf_deploy_manager() { :; }; sf_firewall_note() { :; }
 sf_tx_apply() { sf_validate_state "$1" && cp "$1" "$TEST_WORK/installed.json"; }
 sf_install > "$work/interactive.out" 2> "$work/interactive.err"
-jq -e '.node.port==443 and .encryption.rtt=="0" and .reality.serverName=="archive.archlinux.org" and .core.channel=="pre" and .core.version=="26.9.30" and .presentation.role=="standalone"' "$work/installed.json" >/dev/null
+jq -e '.node.port==443 and .encryption.rtt=="0" and .reality.serverName=="console.hetzner.com" and .core.channel=="pre" and .core.version=="26.9.30" and .presentation.role=="standalone"' "$work/installed.json" >/dev/null
 [[ $(grep -c '^vless://' "$work/interactive.out") == 1 ]]
 sf_uri_parse "$work/interactive.out" "$work/shown.json"
 jq -e --slurpfile s "$work/installed.json" '.id==$s[0].identities.direct.id' "$work/shown.json" >/dev/null

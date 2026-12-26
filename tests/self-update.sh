@@ -25,6 +25,10 @@ install -m 755 "$binary" "$SFXH_VAR/cores/$id/xray"
 jq -n --arg id "$id" --arg sha "$(sf_hash "$binary")" '{id:$id,version:"26.9.9",sha256:$sha,verified:true}' > "$SFXH_VAR/cores/$id/metadata.json"
 sf_build_initial_state "$binary" "$work" '更新测试' example.com 443 archive.archlinux.org "$id" 26.9.9 pinned 1
 mkdir -p "$SFXH_ETC/generations/initial"
+jq --arg a "$("$binary" uuid)" --arg b "$("$binary" uuid)" '
+  .extraRelays=[{id:$a,email:"sf-xray-hop-relay-one"},{id:$b,email:"sf-xray-hop-relay-two"}]' \
+  "$work/state.json" > "$work/with-relays.json"
+mv "$work/with-relays.json" "$work/state.json"
 cp "$work/state.json" "$SFXH_ETC/generations/initial/state.json"
 sf_render "$work/state.json" "$SFXH_ETC/generations/initial/config.json"
 printf '%s\n' "$id" > "$SFXH_ETC/generations/initial/core-id"
@@ -69,6 +73,19 @@ sf_self_rollback --yes
 [[ $(bash "$SFXH_INSTALL/sf-xray-hop" --version) == 0.1.9 ]]
 sf_self_update --yes
 pass 'manual rollback validates current state and preserves protocol material'
+sf_generation_integrity "$(sf_generation)"
+sf_render "$(sf_state)" "$work/after-upgrade.json"
+jq -e '(.inbounds[0].settings.clients|length)==4 and (.routing.rules[2].user|length)==3' "$work/after-upgrade.json" >/dev/null
+cmp "$work/after-upgrade.json" "$SFXH_ETC/generations/initial/config.json"
+pass 'manager update and rollback preserve all relay identities and routing'
+sf_manager_copy "$SFXH_CODE" "$work/single-relay"
+sed -i 's/^def relay_identities:.*/def relay_identities: [.identities.relay];/' "$work/single-relay/templates/model.jq"
+entry=$(readlink "$SFXH_INSTALL/sf-xray-hop")
+reject sf_manager_switch "$work/single-relay"
+grep -qF '目标脚本不能保持当前运行配置' "$work/rejected"
+[[ $(readlink "$SFXH_INSTALL/sf-xray-hop") == "$entry" && ! -e $work/service-calls ]]
+sf_generation_integrity "$(sf_generation)"
+pass 'reject a manager that reads the state but drops additional relays'
 declare -f sf_curl_download > "$work/stable-curl.sh"
 cp "$work/package.tar.gz" "$work/stable-package.tar.gz"
 sf_manager_copy "$SFXH_CODE" "$work/pre-pack/SF-Xray-Hop"

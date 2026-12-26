@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repository_root=$(git rev-parse --show-toplevel)
+if command -v python >/dev/null 2>&1; then
+    exec python "$source_root/tests/privacy.py" --root "$repository_root"
+fi
+exec python3 "$source_root/tests/privacy.py" --root "$repository_root"

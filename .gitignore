@@ -2,3 +2,20 @@
 artifacts/
 *.log
 __pycache__/
+
+# Operational node material belongs outside this checkout.
+private/
+secrets/
+node-data/
+node-exports/
+*.uri
+*.pem
+*.key
+*.pub
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.env
+.env.*
+!.env.example

@@ -156,7 +156,7 @@ def main():
             dec = enc["decryption"].split("."); dec[2] = "0s"
             client = enc["encryption"].split("."); client[2] = "1rtt"
             enc = {"decryption": ".".join(dec), "encryption": ".".join(client)}
-        return dict(schemaVersion=1, node=dict(id=ids[0], name=label, address="127.0.0.1", port=port()),
+        return dict(schemaVersion=1, privateGuard=True, node=dict(id=ids[0], name=label, address="127.0.0.1", port=port()),
                     identities=dict(direct=dict(id=ids[1], email="sf-xray-hop-direct"),
                                     relay=dict(id=ids[2], email="sf-xray-hop-relay")),
                     encryption=dict(**enc, generatorDecryption=baseline, rtt=rtt, authentication="ML-KEM-768"),
@@ -173,11 +173,15 @@ def main():
         freedom = next(o for o in config["outbounds"] if o["tag"] == "direct-freedom")
         freedom["sendThrough"] = source
         # v26.9.9 blocks private destinations by default. Permit ONLY our receiver
-        # in the lab; the production template keeps all upstream default rules.
+        # in the lab. Keep the exit guard after the two test exceptions.
+        if state.get("privateGuard"):
+            assert config["routing"]["rules"][0]["outboundTag"] == "reject"
+            config["routing"]["rules"].pop(0)
+        deny = freedom.get("settings", {}).get("finalRules", [])
         freedom["settings"] = {"finalRules": [
             {"action": "allow", "ip": ["127.0.0.1/32"], "port": str(https_port), "network": "tcp"},
             {"action": "allow", "ip": ["127.0.0.1/32"], "port": str(udp_port), "network": "udp"},
-        ]}
+        ] + deny}
         file = work / f"{label}.json"
         save(file, config)
         return start(args.core, file, state["node"]["port"], work / f"{label}.log")
@@ -254,8 +258,11 @@ def main():
                             marker = f"taking detour [block] for [udp:127.0.0.1:{destination_port}]"
                             assert marker in (work / f"client-{label}.log").read_text(errors="replace"), f"{label}: missing local blackhole routing evidence"
                         else:
-                            marker = f"blocked target: udp:127.0.0.1:{destination_port}"
-                            assert any(marker in log.read_text(errors="replace") for log in work.glob("B-*.log")), f"{label}: missing explicit core block evidence"
+                            destination = f"udp:127.0.0.1:{destination_port}, blackholing connection for "
+                            markers = ("blocked target: ", "target blocked by a finalrule: ",
+                                       "target blocked by a firewall rule: ")
+                            logs = [log.read_text(errors="replace") for log in work.glob("B-*.log")]
+                            assert any(prefix + destination in content for content in logs for prefix in markers), f"{label}: missing explicit core block evidence"
                     else:
                         assert not blocked, f"{label}: private UDP destination was reachable"
                         assert response[:10] == packet[:10], f"{label}: UDP destination mismatch"
